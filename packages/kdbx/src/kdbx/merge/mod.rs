@@ -152,6 +152,19 @@ impl<'a> DatabaseMerger<'a> {
             .rebind_memory_protection(&mut unlock.borrow_mut(), new_id)
             .is_ok()
     }
+
+    fn merge_entry_histories(&self, winner: Entry, sources: &[&Entry]) -> Entry {
+        merge_entry_histories(winner, sources, |a, b| {
+            let Some(unlock) = &self.memory_unlock else {
+                return a == b;
+            };
+            let mut unlock = unlock.borrow_mut();
+            match (a.semantic_clone(&mut unlock), b.semantic_clone(&mut unlock)) {
+                (Ok(a), Ok(b)) => a == b,
+                _ => a == b,
+            }
+        })
+    }
 }
 
 /// Check if two entries have different content.
@@ -171,15 +184,19 @@ fn entry_snapshot(entry: &Entry, id: NodeId) -> Entry {
     snapshot
 }
 
-fn merge_entry_histories(mut winner: Entry, sources: &[&Entry]) -> Entry {
+fn merge_entry_histories(
+    mut winner: Entry,
+    sources: &[&Entry],
+    equal: impl Fn(&Entry, &Entry) -> bool,
+) -> Entry {
     let winner_id = winner.id;
     let winner_current = entry_snapshot(&winner, winner_id);
     let mut history = Vec::new();
 
-    collect_history(&mut history, &winner.history, winner_id, &winner_current);
+    collect_history(&mut history, &winner.history, winner_id, &winner_current, &equal);
     for source in sources {
-        collect_history(&mut history, &source.history, winner_id, &winner_current);
-        push_history_snapshot(&mut history, source, winner_id, &winner_current);
+        collect_history(&mut history, &source.history, winner_id, &winner_current, &equal);
+        push_history_snapshot(&mut history, source, winner_id, &winner_current, &equal);
 
         for extension in &source.xml_extensions.history {
             if !winner.xml_extensions.history.contains(extension) {
@@ -193,10 +210,16 @@ fn merge_entry_histories(mut winner: Entry, sources: &[&Entry]) -> Entry {
     winner
 }
 
-fn collect_history(merged: &mut Vec<Entry>, entries: &[Entry], id: NodeId, winner_current: &Entry) {
+fn collect_history(
+    merged: &mut Vec<Entry>,
+    entries: &[Entry],
+    id: NodeId,
+    winner_current: &Entry,
+    equal: &impl Fn(&Entry, &Entry) -> bool,
+) {
     for entry in entries {
-        collect_history(merged, &entry.history, id, winner_current);
-        push_history_snapshot(merged, entry, id, winner_current);
+        collect_history(merged, &entry.history, id, winner_current, equal);
+        push_history_snapshot(merged, entry, id, winner_current, equal);
     }
 }
 
@@ -205,9 +228,10 @@ fn push_history_snapshot(
     entry: &Entry,
     id: NodeId,
     winner_current: &Entry,
+    equal: &impl Fn(&Entry, &Entry) -> bool,
 ) {
     let snapshot = entry_snapshot(entry, id);
-    if snapshot != *winner_current && !merged.contains(&snapshot) {
+    if !equal(&snapshot, winner_current) && !merged.iter().any(|existing| equal(existing, &snapshot)) {
         merged.push(snapshot);
     }
 }

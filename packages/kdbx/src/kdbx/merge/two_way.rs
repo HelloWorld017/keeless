@@ -92,7 +92,7 @@ impl DatabaseMerger<'_> {
 
                 if source_is_newer && self.strategy == MergeStrategy::KeepBoth {
                     let mut duplicate =
-                        merge_entry_histories(source_entry.clone(), &[source_entry]);
+                        self.merge_entry_histories(source_entry.clone(), &[source_entry]);
                     if self.rebind_entry(&mut duplicate, NodeId::new_uuid()) {
                         add_entry_from(target, source, duplicate, *id);
                         result.entries_added += 1;
@@ -109,7 +109,7 @@ impl DatabaseMerger<'_> {
                 } else {
                     original.clone()
                 };
-                let merged = merge_entry_histories(winner, &[&original, source_entry]);
+                let merged = self.merge_entry_histories(winner, &[&original, source_entry]);
                 if merged != original {
                     *target_entry = merged;
                     result.entries_modified += 1;

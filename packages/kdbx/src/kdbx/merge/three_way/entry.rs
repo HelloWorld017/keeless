@@ -32,7 +32,7 @@ impl DatabaseMerger<'_> {
                             resolution,
                         });
                     } else {
-                        let merged = merge_entry_histories(
+                        let merged = self.merge_entry_histories(
                             target_entry.clone(),
                             &[&target_entry, source_entry],
                         );
@@ -55,7 +55,7 @@ impl DatabaseMerger<'_> {
                             MergeStrategy::KeepExisting | MergeStrategy::KeepBoth => false,
                         };
                         let resolution = if take_source {
-                            let entry = merge_entry_histories(
+                            let entry = self.merge_entry_histories(
                                 source_entry.clone(),
                                 &[source_entry, base_entry],
                             );
@@ -64,7 +64,7 @@ impl DatabaseMerger<'_> {
                             result.entries_added += 1;
                             ConflictResolution::TookIncoming
                         } else if self.strategy == MergeStrategy::KeepBoth {
-                            let mut duplicate = merge_entry_histories(
+                            let mut duplicate = self.merge_entry_histories(
                                 source_entry.clone(),
                                 &[source_entry, base_entry],
                             );
@@ -92,7 +92,7 @@ impl DatabaseMerger<'_> {
 
                     match (source_modified, target_modified) {
                         (true, false) => {
-                            let merged = merge_entry_histories(
+                            let merged = self.merge_entry_histories(
                                 source_entry.clone(),
                                 &[&target_entry, source_entry, base_entry],
                             );
@@ -102,7 +102,7 @@ impl DatabaseMerger<'_> {
                             }
                         }
                         (false, true) => {
-                            let merged = merge_entry_histories(
+                            let merged = self.merge_entry_histories(
                                 target_entry.clone(),
                                 &[&target_entry, source_entry, base_entry],
                             );
@@ -127,7 +127,7 @@ impl DatabaseMerger<'_> {
                                     resolution,
                                 });
                             } else {
-                                let merged = merge_entry_histories(
+                                let merged = self.merge_entry_histories(
                                     target_entry.clone(),
                                     &[&target_entry, source_entry, base_entry],
                                 );
@@ -138,7 +138,7 @@ impl DatabaseMerger<'_> {
                             }
                         }
                         (false, false) => {
-                            let merged = merge_entry_histories(
+                            let merged = self.merge_entry_histories(
                                 target_entry.clone(),
                                 &[&target_entry, source_entry, base_entry],
                             );
@@ -255,7 +255,7 @@ impl DatabaseMerger<'_> {
 
         match self.strategy {
             MergeStrategy::KeepExisting => {
-                let merged = merge_entry_histories(target_entry.clone(), &common_history);
+                let merged = self.merge_entry_histories(target_entry.clone(), &common_history);
                 if merged != target_entry {
                     target.entries.insert(*id, merged);
                     result.entries_modified += 1;
@@ -263,7 +263,7 @@ impl DatabaseMerger<'_> {
                 ConflictResolution::KeptExisting
             }
             MergeStrategy::Overwrite => {
-                let merged = merge_entry_histories(source_entry.clone(), &common_history);
+                let merged = self.merge_entry_histories(source_entry.clone(), &common_history);
                 if merged != target_entry {
                     target.entries.insert(*id, merged);
                     result.entries_modified += 1;
@@ -275,7 +275,7 @@ impl DatabaseMerger<'_> {
                 if let Some(base_entry) = base_entry {
                     target_history.push(base_entry);
                 }
-                let merged_target = merge_entry_histories(target_entry.clone(), &target_history);
+                let merged_target = self.merge_entry_histories(target_entry.clone(), &target_history);
                 if merged_target != target_entry {
                     target.entries.insert(*id, merged_target);
                     result.entries_modified += 1;
@@ -286,7 +286,7 @@ impl DatabaseMerger<'_> {
                 if let Some(base_entry) = base_entry {
                     source_history.push(base_entry);
                 }
-                let mut duplicate = merge_entry_histories(duplicate, &source_history);
+                let mut duplicate = self.merge_entry_histories(duplicate, &source_history);
                 if self.rebind_entry(&mut duplicate, NodeId::new_uuid()) {
                     add_entry_from(target, source, duplicate, *id);
                     result.entries_added += 1;
@@ -299,7 +299,7 @@ impl DatabaseMerger<'_> {
                 } else {
                     target_entry.clone()
                 };
-                let merged = merge_entry_histories(winner, &common_history);
+                let merged = self.merge_entry_histories(winner, &common_history);
                 if merged != target_entry {
                     target.entries.insert(*id, merged);
                     result.entries_modified += 1;

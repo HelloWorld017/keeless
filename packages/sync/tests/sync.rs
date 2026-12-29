@@ -5,7 +5,7 @@ use std::time::Duration;
 use keeless_kdbx::{
     initialize_database_key, open_database_with_key, rekey_database, save_database,
     CompositeCredentials, CompositeKey, Database, DatabaseVersion, DateInstant, Entry, Group,
-    IconImageCustom, NodeId, RekeyOptions,
+    IconImageCustom, NodeId, ProtectedString, RekeyOptions,
 };
 use keeless_sync::{
     ByteRange, FileHandle, FileMetadata, RemoteFile, RetryPolicy, Revision, StorageError,
@@ -305,6 +305,38 @@ async fn prepared_rotation_retries_conflicts_and_recovers_a_write_with_a_lost_re
             .unwrap(),
         "local secret"
     );
+}
+
+#[tokio::test]
+async fn concurrent_sync_deduplicates_separately_opened_protected_history() {
+    let credentials = CompositeCredentials::new().with_password(b"test").unwrap();
+    let storage = Arc::new(MemoryStorage::default());
+    let (mut database, entry_id) = database_with_entry("current");
+    let entry = database.entries.get_mut(&entry_id).unwrap();
+    entry.set_password(ProtectedString::new_protected("current secret"));
+    let mut old = entry.clone();
+    old.set_title("old");
+    old.set_password(ProtectedString::new_protected("first secret"));
+    let mut other = old.clone();
+    other.set_password(ProtectedString::new_protected("second secret"));
+    entry.history = vec![old, other];
+    let key = fixture(&storage, &mut database, &credentials);
+
+    let provider: Arc<dyn StorageProvider> = storage.clone();
+    let mut handle = FileHandle::open_with_key(provider, "vault.kdbx", &key, options(2))
+        .await
+        .unwrap();
+    for iteration in 0..2 {
+        handle.database_mut().name = format!("local {iteration}");
+        let remote = open_database_with_key(&storage.bytes("vault.kdbx"), &key).unwrap();
+        storage.put("vault.kdbx", encode(&remote, &key));
+
+        let report = handle.sync(&key).await.unwrap();
+        assert!(report.downloaded && report.uploaded);
+        let entry = &handle.database().entries[&entry_id];
+        assert_eq!(entry.history.len(), 2);
+        assert!(entry.history.iter().all(|old| old.title().as_str() == "old"));
+    }
 }
 
 #[tokio::test]
